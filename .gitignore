@@ -1,0 +1,21 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.pyright/
+.ruff_cache/
+load_tests/results/*
+!load_tests/results/.gitkeep
+.DS_Store
+
+*.md
+*.MD
+!/README.md
+!/README.MD
+
+# 本地 RAG 上传目录（host 开发时使用）
+data/

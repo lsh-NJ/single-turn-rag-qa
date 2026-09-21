@@ -1,0 +1,211 @@
+/* 全局基线样式。颜色全部消费 tokens.ts 注入的 CSS 变量。 */
+
+:root {
+  --font-ui: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'PingFang SC',
+    'Microsoft YaHei', 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas,
+    'Liberation Mono', monospace;
+
+  /* 8px 间距刻度 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --radius-sm: 2px;
+  --radius-lg: 4px;
+
+  --duration-fast: 120ms;
+  --duration-base: 160ms;
+  --ease-fast: cubic-bezier(0.2, 0, 0, 1);
+
+  --topbar-height: 56px;
+  --sidebar-width: 216px;
+  --answer-max-width: 70ch;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--color-bg-app);
+  color: var(--color-text);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 访问性：高对比 focus outline，键盘可见 */
+:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+a {
+  color: var(--color-primary);
+}
+
+a:hover {
+  color: var(--color-primary-strong);
+}
+
+/* 等宽工具类：ID / 状态 / 指标 */
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  letter-spacing: -0.01em;
+}
+
+.text-secondary {
+  color: var(--color-text-secondary);
+}
+
+/* 硬偏移阴影，用于主要操作 */
+.hard-shadow {
+  box-shadow: 2px 2px 0 var(--color-primary-strong);
+}
+
+/* 工业风分区：1px 实线边框而非阴影 */
+.panel {
+  background: var(--color-bg-panel);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+/* 顶部栏底部硬边界 */
+.app-topbar {
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg-app);
+}
+
+/* 侧栏当前项左侧 3px 高亮条 */
+.app-sider .ant-menu-item-selected {
+  box-shadow: inset 3px 0 0 var(--color-primary);
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.app-sider {
+  border-right: 1px solid var(--color-border);
+}
+
+/* 表格 sticky header + 紧凑行 */
+.doc-table .ant-table-thead > tr > th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 11px;
+  font-family: var(--font-mono);
+}
+
+.doc-table .ant-table-tbody > tr > td {
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* 表格允许横向滚动但不破布局 */
+.doc-table .ant-table-content {
+  overflow-x: auto;
+}
+
+/* 答案正文：16px / 1.5，限制 70ch */
+.answer-body {
+  max-width: var(--answer-max-width);
+  font-size: 16px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* refused 信息块：左侧警告色边框，不用大红块 */
+.refusal-block {
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-warning);
+  background: var(--color-bg-elevated);
+  padding: var(--space-4);
+  border-radius: var(--radius-sm);
+}
+
+.citation-card {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+  padding: var(--space-3);
+  transition: border-color var(--duration-fast) var(--ease-fast),
+    transform var(--duration-fast) var(--ease-fast);
+}
+
+.citation-card:hover {
+  border-color: var(--color-primary);
+  transform: translate(-1px, -1px);
+}
+
+.section-title {
+  margin: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  font-weight: 600;
+}
+
+/* 状态标签：矩形，带边框，不靠颜色单独表达 */
+.status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+/* 移动端导航抽屉按钮触控目标 */
+.touch-target {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--color-bg-app);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--color-border-strong);
+  border: 2px solid var(--color-bg-app);
+}
+
+/* 尊重 prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
