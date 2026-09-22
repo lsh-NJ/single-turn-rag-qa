@@ -3,6 +3,7 @@ import { App, Button } from 'antd'
 
 import type { RagAnswerResponse } from '../api/types'
 import { copyText } from '../utils/clipboard'
+import { AnswerMarkdown } from './AnswerMarkdown'
 import { CitationList } from './CitationList'
 
 /**
@@ -41,8 +42,8 @@ export function AnswerPanel({ result }: { result: RagAnswerResponse }) {
             <span>已拒答（refused）</span>
           </div>
           <p className="answer-body" style={{ margin: 0, color: 'var(--color-text)' }}>
-            {result.refusal_reason?.trim() || '知识库中没有足够相关的资料来回答该问题。'}
-          </p>
+          {result.refusal_reason?.trim() || '知识库中没有足够相关的资料来回答该问题。'}
+        </p>
         </div>
 
         <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
@@ -74,9 +75,7 @@ export function AnswerPanel({ result }: { result: RagAnswerResponse }) {
             复制
           </Button>
         </div>
-        <p className="answer-body" style={{ margin: 0, color: 'var(--color-text)' }}>
-          {result.answer}
-        </p>
+        <AnswerMarkdown content={result.answer} />
       </div>
 
       <div style={{ display: 'grid', gap: 'var(--space-3)' }}>

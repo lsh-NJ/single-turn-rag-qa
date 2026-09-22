@@ -36,6 +36,49 @@ describe('AnswerPanel', () => {
     expect(screen.getByRole('button', { name: '复制回答' })).toBeInTheDocument()
   })
 
+  it('把 Markdown 回答渲染为标题/列表/加粗/代码/表格', () => {
+    const markdown: RagAnswerResponse = {
+      ...baseResult,
+      answer: [
+        '## 结论',
+        '',
+        '- 第一条',
+        '- 第二条',
+        '',
+        '**重点** 与 `inline-code`',
+        '',
+        '| 名称 | 值 |',
+        '| --- | --- |',
+        '| answer | 42 |',
+      ].join('\n'),
+    }
+
+    const { container } = renderWithProviders(<AnswerPanel result={markdown} />)
+
+    expect(screen.getByRole('heading', { name: '结论' })).toBeInTheDocument()
+    expect(screen.getByText('第一条')).toBeInTheDocument()
+    expect(screen.getByText('重点').tagName).toBe('STRONG')
+    expect(screen.getByText('inline-code').tagName).toBe('CODE')
+    expect(screen.getByRole('table')).toBeInTheDocument()
+    expect(screen.getByText('42')).toBeInTheDocument()
+    expect(container.querySelector('.markdown-body')).not.toBeNull()
+  })
+
+  it('Markdown 链接新窗口打开，图片不加载外链', () => {
+    const markdown: RagAnswerResponse = {
+      ...baseResult,
+      answer: '[官网](https://example.com) 和 ![图](https://example.com/a.png)',
+    }
+
+    const { container } = renderWithProviders(<AnswerPanel result={markdown} />)
+
+    const link = screen.getByRole('link', { name: '官网' })
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(container.querySelector('img')).toBeNull()
+    expect(screen.getByText(/\[图片：图\]/)).toBeInTheDocument()
+  })
+
   it('refused=true 时展示拒答原因，样式与正常回答区分', () => {
     const refused: RagAnswerResponse = {
       answer: '',
