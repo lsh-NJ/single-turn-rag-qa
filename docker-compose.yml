@@ -1,3 +1,7 @@
+# 固定 Compose 项目名：卷前缀始终为 single-turn-rag-qa，
+# 不随目录名变化，避免数据库/模型缓存“丢失”。
+name: single-turn-rag-qa
+
 x-database-connection: &database-connection
   DRIVER: postgresql+asyncpg
   POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER must be set}
@@ -7,7 +11,7 @@ x-database-connection: &database-connection
   POSTGRES_PORT: "5432"
 
 x-app-image: &app-image
-  image: ai-chat-rag-backend:local
+  image: single-turn-rag-qa-backend:local
   build:
     context: .
     dockerfile: Dockerfile
@@ -159,7 +163,7 @@ services:
     restart: unless-stopped
 
   frontend:
-    image: ai-chat-rag-frontend:local
+    image: single-turn-rag-qa-frontend:local
     build:
       context: ./frontend
       dockerfile: Dockerfile

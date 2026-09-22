@@ -1,5 +1,5 @@
 {
-  "name": "ai-chat-rag-frontend",
+  "name": "single-turn-rag-qa-frontend",
   "private": true,
   "version": "1.0.0",
   "type": "module",
