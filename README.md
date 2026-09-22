@@ -176,7 +176,7 @@ Docker：`frontend/Dockerfile` 使用 Node 构建阶段 + Nginx 运行阶段；`
 - `RAG_RERANK_ENABLED=false` 可完全关闭 cross-encoder rerank（不加载、不下载约 1GB 的 `bge-reranker-base`），检索退化为 Hybrid；开启时首次查询会下载模型。
 - `HF_ENDPOINT` 可指向模型镜像（例如 `https://hf-mirror.com`）以替代不可直连的 `huggingface.co`。
 - `api` / `worker` / `rag-ingestion-worker` 共享命名卷 `hf_cache`（挂载到 `/app/.cache/huggingface`），embedding/reranker 模型只下载一次并在重启、重建容器后保留。
-- 后端镜像因 `sentence-transformers` 会拉取 CUDA 版 torch（约 10GB），首次 `docker compose build` 耗时较长；如只需 CPU，可后续固定 CPU-only 依赖。
+- 后端镜像已固定安装 **CPU-only torch**（`--index-url https://download.pytorch.org/whl/cpu`），不再拉取 CUDA 版 torch 与 `nvidia-*` 运行库，镜像从约 10GB 降到约 2GB；embedding/reranker 在 CPU 推理。
 
 前端非目标：不实现多轮对话、消息历史、工具调用、Agent 编排、结构化抽取页面与多租户后台。
 
@@ -521,5 +521,5 @@ docker compose logs --tail=100 api worker migrate
 - Redis/PostgreSQL 双写失败时没有事务性 outbox，无法保证自动补偿。
 - 审计当前是 best-effort，可能与业务主事务不一致。
 - 默认组织取最早 membership，尚未实现 active organization 切换。
-- `sentence-transformers` 当前会拉取 CUDA 版 `torch`，镜像过大；生产化应固定 CPU-only 依赖。
+- ~~`sentence-transformers` 当前会拉取 CUDA 版 `torch`，镜像过大~~ → 已在本项目 Dockerfile 中固定 CPU-only torch，镜像从约 10GB 降到约 2GB（见「前端工作台」章节的模型与 reranker 运维要点）。
 - 本机 50 用户测试不是生产容量证明，尚未做阶梯加压和资源监控。

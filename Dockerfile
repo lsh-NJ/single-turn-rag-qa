@@ -11,7 +11,20 @@ RUN groupadd --system app \
     && useradd --system --gid app --home-dir /app app
 
 COPY requirements.txt ./
+
+# 网络受限时可在构建前把 CPU-only torch wheel 放到 vendor/torch/（该目录会被
+# COPY 进来离线安装）；没有 wheel 时回退到官方 CPU 索引，或 TORCH_WHEEL 直链。
+# 这样避免 sentence-transformers 触发 CUDA 版 torch 与 nvidia-* 依赖（约 3.3GB）。
+COPY vendor/torch/ /tmp/torch-wheel/
+ARG TORCH_WHEEL=
 RUN python -m pip install --upgrade pip \
+    && if ls /tmp/torch-wheel/*.whl >/dev/null 2>&1; then \
+         python -m pip install /tmp/torch-wheel/*.whl; \
+       elif [ -n "$TORCH_WHEEL" ]; then \
+         python -m pip install "$TORCH_WHEEL"; \
+       else \
+         python -m pip install torch --index-url https://download.pytorch.org/whl/cpu; \
+       fi \
     && python -m pip install -r requirements.txt
 
 COPY --chown=app:app alembic.ini ./

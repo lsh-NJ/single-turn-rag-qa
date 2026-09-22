@@ -19,3 +19,6 @@ load_tests/results/*
 
 # 本地 RAG 上传目录（host 开发时使用）
 data/
+
+# 本地缓存的 CPU-only torch wheel（避免受限网络重复下载）
+vendor/torch/*.whl
