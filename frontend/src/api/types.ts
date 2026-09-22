@@ -7,6 +7,7 @@ export type RegisterRequest = components['schemas']['RegisterRequest']
 export type RagQueryRequest = components['schemas']['RagQueryRequest']
 export type RagAnswerResponse = components['schemas']['RagAnswerResponse']
 export type RagCitation = components['schemas']['RagCitationOut']
+export type RagChunk = components['schemas']['RagChunkOut']
 export type RagDocument = components['schemas']['RagDocumentOut']
 export type RagDocumentListResponse =
   components['schemas']['RagDocumentListResponse']

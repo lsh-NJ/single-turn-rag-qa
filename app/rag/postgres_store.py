@@ -18,6 +18,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.rag import RAG_EMBEDDING_DIMENSION, RagChunk, RagDocument
+from app.rag.access import RagAccessContext
+from app.rag.acl import document_access_condition
 from app.rag.chunking import Chunk
 from app.rag.dense import validate_embedding
 from app.rag.documents import Document, DocumentStatus
@@ -352,6 +354,45 @@ class PostgresChunkStore:
             raise ValueError(
                 f"database rejected chunk write: {_constraint_name(exc) or exc}"
             ) from exc
+
+    async def get(
+        self,
+        chunk_id: str,
+        *,
+        access: RagAccessContext | None = None,
+    ) -> Chunk | None:
+        """按 chunk_id 读取片段原文，用于引用回溯。
+
+        - 始终绑定构造时的 `tenant_id`，避免跨租户读取；
+        - 传入 `access` 时额外应用文档级 ACL 过滤（restricted 文档需要权限）；
+        - 无权限与不存在都返回 None，调用方统一按 404 处理，避免泄漏存在性。
+        """
+        if not isinstance(chunk_id, str) or not chunk_id.strip():
+            raise ValueError("chunk_id must be a non-empty string")
+        if access is not None and not isinstance(access, RagAccessContext):
+            raise TypeError("access must be a RagAccessContext or None")
+
+        statement = select(RagChunk).where(
+            RagChunk.tenant_id == self._tenant_id,
+            RagChunk.chunk_id == chunk_id,
+        )
+        if access is not None:
+            if access.tenant_key != self._tenant_id:
+                raise ValueError("access.tenant_key must match tenant_id")
+            access_condition = document_access_condition(access)
+            if access_condition is not None:
+                statement = (
+                    statement.join(
+                        RagDocument,
+                        (RagDocument.tenant_id == RagChunk.tenant_id)
+                        & (RagDocument.document_id == RagChunk.document_id),
+                    )
+                    .where(access_condition)
+                )
+
+        result = await self._session.execute(statement)
+        row = result.scalar_one_or_none()
+        return None if row is None else self._to_chunk(row)
 
     async def list_chunks_by_document(self, document_id: str) -> Sequence[Chunk]:
         if not isinstance(document_id, str) or not document_id.strip():

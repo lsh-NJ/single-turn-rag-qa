@@ -2,6 +2,7 @@ import { apiRequest } from './client'
 import type {
   DocumentStatus,
   RagAnswerResponse,
+  RagChunk,
   RagDocument,
   RagDocumentListResponse,
   RagDocumentUploadResponse,
@@ -51,6 +52,17 @@ export function deleteDocument(
   return apiRequest<void>(
     `/rag/documents/${encodeURIComponent(documentId)}`,
     { method: 'DELETE', signal },
+  )
+}
+
+/** GET /rag/chunks/{chunk_id}：按引用回溯片段原文。 */
+export function getChunk(
+  chunkId: string,
+  signal?: AbortSignal,
+): Promise<RagChunk> {
+  return apiRequest<RagChunk>(
+    `/rag/chunks/${encodeURIComponent(chunkId)}`,
+    { signal },
   )
 }
 

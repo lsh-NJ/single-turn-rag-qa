@@ -588,6 +588,54 @@
         }
       }
     },
+    "/rag/chunks/{chunk_id}": {
+      "get": {
+        "tags": [
+          "rag"
+        ],
+        "summary": "Get Rag Chunk",
+        "description": "按 chunk_id 读取片段原文，供前端引用回溯；带租户与文档级 ACL。",
+        "operationId": "get_rag_chunk_rag_chunks__chunk_id__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "chunk_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chunk Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RagChunkOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/rag/documents/ingestion-jobs/{job_id}": {
       "get": {
         "tags": [
@@ -1015,6 +1063,45 @@
           "refused"
         ],
         "title": "RagAnswerResponse"
+      },
+      "RagChunkOut": {
+        "properties": {
+          "chunk_id": {
+            "type": "string",
+            "title": "Chunk Id"
+          },
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "start": {
+            "type": "integer",
+            "title": "Start"
+          },
+          "end": {
+            "type": "integer",
+            "title": "End"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chunk_id",
+          "document_id",
+          "source",
+          "start",
+          "end",
+          "content"
+        ],
+        "title": "RagChunkOut",
+        "description": "引用回溯原文用的 chunk 只读视图。"
       },
       "RagCitationOut": {
         "properties": {

@@ -63,3 +63,12 @@ Object.defineProperty(window, 'matchMedia', {
     dispatchEvent: vi.fn(),
   }),
 })
+
+// jsdom 不支持 getComputedStyle 的伪元素参数；rc-util 测滚动条时会传它，
+// 这里忽略第二个参数，避免 Drawer 打开时抛 "Not implemented"。
+const getComputedStyle = window.getComputedStyle.bind(window)
+Object.defineProperty(window, 'getComputedStyle', {
+  writable: true,
+  value: (element: Element) => getComputedStyle(element),
+})
+

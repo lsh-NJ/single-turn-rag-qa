@@ -1,8 +1,34 @@
-import type { RagCitation } from '../api/types'
+import { FileTextOutlined } from '@ant-design/icons'
+import type { KeyboardEvent } from 'react'
+import { useState } from 'react'
 
-function CitationCard({ citation }: { citation: RagCitation }) {
+import type { RagCitation } from '../api/types'
+import { CitationDetailDrawer } from './CitationDetailDrawer'
+
+function CitationCard({
+  citation,
+  onOpen,
+}: {
+  citation: RagCitation
+  onOpen: () => void
+}) {
+  const handleKeyDown = (event: KeyboardEvent<HTMLLIElement>) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      onOpen()
+    }
+  }
+
   return (
-    <li className="citation-card" style={{ listStyle: 'none' }}>
+    <li
+      className="citation-card"
+      role="button"
+      tabIndex={0}
+      aria-label={`查看引用 ${citation.label} 的原文`}
+      onClick={onOpen}
+      onKeyDown={handleKeyDown}
+      style={{ listStyle: 'none', cursor: 'pointer' }}
+    >
       <div
         style={{
           display: 'flex',
@@ -61,12 +87,27 @@ function CitationCard({ citation }: { citation: RagCitation }) {
           {citation.start} – {citation.end}
         </dd>
       </dl>
+      <div
+        className="mono"
+        style={{
+          marginTop: 'var(--space-2)',
+          color: 'var(--color-primary)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 'var(--space-1)',
+        }}
+      >
+        <FileTextOutlined aria-hidden />
+        查看原文
+      </div>
     </li>
   )
 }
 
-/** 引用列表：只展示后端真实返回字段，不伪造正文或页码。 */
+/** 引用列表：点击任一引用可按 chunk_id 回溯后端真实原文。 */
 export function CitationList({ citations }: { citations: RagCitation[] }) {
+  const [activeCitation, setActiveCitation] = useState<RagCitation | null>(null)
+
   if (citations.length === 0) {
     return (
       <p className="text-secondary" role="status" style={{ margin: 0 }}>
@@ -76,22 +117,29 @@ export function CitationList({ citations }: { citations: RagCitation[] }) {
   }
 
   return (
-    <ul
-      style={{
-        listStyle: 'none',
-        margin: 0,
-        padding: 0,
-        display: 'grid',
-        gap: 'var(--space-3)',
-      }}
-      aria-label="引用列表"
-    >
-      {citations.map((citation) => (
-        <CitationCard
-          key={`${citation.chunk_id}-${citation.label}`}
-          citation={citation}
-        />
-      ))}
-    </ul>
+    <>
+      <ul
+        style={{
+          listStyle: 'none',
+          margin: 0,
+          padding: 0,
+          display: 'grid',
+          gap: 'var(--space-3)',
+        }}
+        aria-label="引用列表"
+      >
+        {citations.map((citation) => (
+          <CitationCard
+            key={`${citation.chunk_id}-${citation.label}`}
+            citation={citation}
+            onOpen={() => setActiveCitation(citation)}
+          />
+        ))}
+      </ul>
+      <CitationDetailDrawer
+        citation={activeCitation}
+        onClose={() => setActiveCitation(null)}
+      />
+    </>
   )
 }

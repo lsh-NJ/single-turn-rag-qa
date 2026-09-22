@@ -43,11 +43,13 @@ from app.rag.answer import RagAnswer
 from app.rag.composition import with_optional_reranker
 from app.rag.documents import Document, DocumentStatus
 from app.rag.ingestion_job import IngestionJob
+from app.rag.postgres_store import PostgresChunkStore
 from app.repositories.rag_ingestion_job_repository import (
     RagIngestionJobRepository,
 )
 from app.schemas.rag import (
     RagAnswerResponse,
+    RagChunkOut,
     RagCitationOut,
     RagDocumentListResponse,
     RagDocumentOut,
@@ -240,6 +242,38 @@ async def get_rag_document(
     if document is None:
         raise HTTPException(status_code=404, detail="文档不存在")
     return _to_document_out(document)
+
+
+@router.get(
+    "/rag/chunks/{chunk_id}",
+    response_model=RagChunkOut,
+)
+async def get_rag_chunk(
+    chunk_id: str,
+    context: OrganizationContext = Depends(require_rag_viewer),
+    session: AsyncSession = Depends(get_db),
+) -> RagChunkOut:
+    """按 chunk_id 读取片段原文，供前端引用回溯；带租户与文档级 ACL。"""
+    access = RagAccessContext(
+        tenant_key=context.tenant_key,
+        actor_id=context.user.id,
+        is_admin=context.role
+        in {OrganizationRole.OWNER, OrganizationRole.ADMIN},
+    )
+    chunk = await PostgresChunkStore(
+        session,
+        tenant_id=context.tenant_key,
+    ).get(chunk_id, access=access)
+    if chunk is None:
+        raise HTTPException(status_code=404, detail="chunk 不存在")
+    return RagChunkOut(
+        chunk_id=chunk.id,
+        document_id=chunk.document_id,
+        source=chunk.source,
+        start=chunk.start,
+        end=chunk.end,
+        content=chunk.content,
+    )
 
 
 @router.delete(

@@ -82,3 +82,15 @@ class RagDocumentOut(BaseModel):
 
 class RagDocumentListResponse(BaseModel):
     documents: list[RagDocumentOut]
+
+
+class RagChunkOut(BaseModel):
+    """引用回溯原文用的 chunk 只读视图。"""
+
+    chunk_id: str
+    document_id: str
+    source: str
+    start: int
+    end: int
+    content: str
+

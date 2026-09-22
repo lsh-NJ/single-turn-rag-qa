@@ -1,5 +1,6 @@
 import { screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { RagAnswerResponse } from '../api/types'
 import { renderWithProviders } from '../test/render'
@@ -77,6 +78,34 @@ describe('AnswerPanel', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
     expect(container.querySelector('img')).toBeNull()
     expect(screen.getByText(/\[图片：图\]/)).toBeInTheDocument()
+  })
+
+  it('点击引用可按 chunk_id 回溯原文', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          chunk_id: 'chunk-0001',
+          document_id: 'doc-abc',
+          source: 'docs/architecture.md',
+          start: 100,
+          end: 220,
+          content: '这是被引用的原文片段。',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+
+    renderWithProviders(<AnswerPanel result={baseResult} />)
+
+    await user.click(screen.getByRole('button', { name: '查看引用 1 的原文' }))
+
+    expect(await screen.findByText('这是被引用的原文片段。')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: '复制原文' }),
+    ).toBeInTheDocument()
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/rag/chunks/chunk-0001')
   })
 
   it('refused=true 时展示拒答原因，样式与正常回答区分', () => {

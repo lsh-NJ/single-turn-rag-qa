@@ -206,6 +206,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rag/chunks/{chunk_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Rag Chunk
+         * @description 按 chunk_id 读取片段原文，供前端引用回溯；带租户与文档级 ACL。
+         */
+        get: operations["get_rag_chunk_rag_chunks__chunk_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rag/documents/ingestion-jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -374,6 +394,24 @@ export interface components {
             refused: boolean;
             /** Refusal Reason */
             refusal_reason?: string | null;
+        };
+        /**
+         * RagChunkOut
+         * @description 引用回溯原文用的 chunk 只读视图。
+         */
+        RagChunkOut: {
+            /** Chunk Id */
+            chunk_id: string;
+            /** Document Id */
+            document_id: string;
+            /** Source */
+            source: string;
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+            /** Content */
+            content: string;
         };
         /** RagCitationOut */
         RagCitationOut: {
@@ -952,6 +990,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_rag_chunk_rag_chunks__chunk_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chunk_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RagChunkOut"];
+                };
             };
             /** @description Validation Error */
             422: {
