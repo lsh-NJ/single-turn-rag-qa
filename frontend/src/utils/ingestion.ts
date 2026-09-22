@@ -26,6 +26,28 @@ export function isTerminalStatus(status: IngestionJobStatus): boolean {
   return status === 'succeeded' || status === 'failed'
 }
 
+/**
+ * 状态标签上的尝试次数说明，避免裸 `1/3` 被误读成“1/3 个文档”。
+ * - succeeded：不显示尝试次数（成功即可，不用暴露用了 1 次还是 2 次）；
+ * - failed：显示已用配额，如 `已尝试 3/3`；
+ * - pending：显示“下一次”尝试序号；
+ * - running：显示“当前”尝试序号。
+ */
+export function ingestionAttemptText(
+  status: IngestionJobStatus,
+  attempts: number,
+  maxAttempts: number,
+): string | null {
+  if (status === 'succeeded') {
+    return null
+  }
+  if (status === 'failed') {
+    return `已尝试 ${attempts}/${maxAttempts}`
+  }
+  const ordinal = status === 'pending' ? attempts + 1 : Math.max(attempts, 1)
+  return `第 ${ordinal} 次`
+}
+
 /** pending / running 需要继续轮询。 */
 export function shouldPollStatus(status: IngestionJobStatus): boolean {
   return !isTerminalStatus(status)

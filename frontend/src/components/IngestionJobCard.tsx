@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react'
 import { retryIngestionJob } from '../api/rag'
 import { ApiError } from '../api/errors'
 import { useIngestionJob } from '../hooks/useIngestionJob'
-import { formatBytes, formatDateTime, isStuck } from '../utils/ingestion'
+import { formatBytes, formatDateTime, ingestionAttemptText, isStuck } from '../utils/ingestion'
 import { IngestionStatusTag } from './IngestionStatusTag'
 import { StateBlock } from './StateBlock'
 
@@ -28,6 +28,13 @@ export function IngestionJobCard({
   const queryClient = useQueryClient()
   const query = useIngestionJob(jobId)
   const jobStatus = query.data?.status
+  const attemptText = query.data
+    ? ingestionAttemptText(
+        query.data.status,
+        query.data.attempts,
+        query.data.max_attempts,
+      )
+    : null
 
   const retryMutation = useMutation({
     mutationFn: () => retryIngestionJob(jobId),
@@ -83,7 +90,7 @@ export function IngestionJobCard({
         {job ? (
           <IngestionStatusTag
             status={job.status}
-            suffix={` ${job.attempts}/${job.max_attempts}`}
+            suffix={attemptText ? ` · ${attemptText}` : undefined}
           />
         ) : (
           <span className="text-secondary">状态读取中…</span>
