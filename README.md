@@ -176,7 +176,7 @@ Docker：`frontend/Dockerfile` 使用 Node 构建阶段 + Nginx 运行阶段；`
 - `RAG_RERANK_ENABLED=false` 可完全关闭 cross-encoder rerank（不加载、不下载约 1GB 的 `bge-reranker-base`），检索退化为 Hybrid；开启时首次查询会下载模型。
 - `HF_ENDPOINT` 可指向模型镜像（例如 `https://hf-mirror.com`）以替代不可直连的 `huggingface.co`。
 - `api` / `worker` / `rag-ingestion-worker` 共享命名卷 `hf_cache`（挂载到 `/app/.cache/huggingface`），embedding/reranker 模型只下载一次并在重启、重建容器后保留。
-- 后端镜像已固定安装 **CPU-only torch**（`--index-url https://download.pytorch.org/whl/cpu`），不再拉取 CUDA 版 torch 与 `nvidia-*` 运行库，镜像从约 10GB 降到约 2GB；embedding/reranker 在 CPU 推理。
+- 后端镜像已固定安装 **CPU-only torch**：Dockerfile 优先使用 `vendor/torch/` 下预下载的 wheel，其次 `TORCH_WHEEL` 直链，最后回退官方 CPU 索引；不再拉取 CUDA 版 torch 与 `nvidia-*` 运行库，镜像从约 10GB 降到约 2.28GB。官方索引不可达时先运行 `scripts/fetch_torch_cpu_wheel.sh` 再 `docker compose build api`。
 
 前端非目标：不实现多轮对话、消息历史、工具调用、Agent 编排、结构化抽取页面与多租户后台。
 
