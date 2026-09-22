@@ -173,7 +173,7 @@ Docker：`frontend/Dockerfile` 使用 Node 构建阶段 + Nginx 运行阶段；`
 
 模型与 reranker 运维要点：
 
-- `RAG_RERANK_ENABLED=false` 可完全关闭 cross-encoder rerank（不加载、不下载约 1GB 的 `bge-reranker-base`），检索退化为 Hybrid；开启时首次查询会下载模型。
+- `RAG_RERANK_ENABLED` 默认 `false`：完全关闭 cross-encoder rerank（不加载、不下载约 1GB 的 `bge-reranker-base`），检索退化为 Hybrid；改为 `true` 后首次查询会下载模型。
 - `HF_ENDPOINT` 可指向模型镜像（例如 `https://hf-mirror.com`）以替代不可直连的 `huggingface.co`。
 - `api` / `worker` / `rag-ingestion-worker` 共享命名卷 `hf_cache`（挂载到 `/app/.cache/huggingface`），embedding/reranker 模型只下载一次并在重启、重建容器后保留。
 - 后端镜像已固定安装 **CPU-only torch**：Dockerfile 优先使用 `vendor/torch/` 下预下载的 wheel，其次 `TORCH_WHEEL` 直链，最后回退官方 CPU 索引；不再拉取 CUDA 版 torch 与 `nvidia-*` 运行库，镜像从约 10GB 降到约 2.28GB。官方索引不可达时先运行 `scripts/fetch_torch_cpu_wheel.sh` 再 `docker compose build api`。
@@ -217,7 +217,7 @@ docker compose up -d db redis
 | `EMBEDDING_MODEL` | 本地 Embedding 模型，默认 `BAAI/bge-small-zh-v1.5` |
 | `RAG_UPLOAD_DIR` | RAG 原始上传文件目录；Compose 使用共享 volume |
 | `RAG_INGESTION_LEASE_SECONDS/POLL_SECONDS` | ingestion worker 租约与轮询 |
-| `RAG_RERANK_ENABLED` | 是否启用 rerank；false 时完全回退 Week17 行为 |
+| `RAG_RERANK_ENABLED` | 是否启用 rerank，默认 false；false 时完全回退 Week17 行为 |
 | `RERANKER_MODEL` / `RAG_RERANK_RECALL_TOP_K` | reranker 模型与候选召回数 |
 | `WORKER_CONSUMER_NAME` | 可选；未设置时使用 hostname + pid |
 | `LOG_LEVEL` | API/Worker 日志等级 |
