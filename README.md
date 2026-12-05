@@ -1,36 +1,107 @@
 # 单轮垂直知识库 RAG 问答（FastAPI + pgvector + React）
 
-Single-turn vertical knowledge-base RAG QA: a multi-tenant FastAPI + PostgreSQL/pgvector + Redis backend with an async ingestion worker, hybrid retrieval (dense + CJK full-text) + RRF + optional rerank, citation validation and layered refusal — plus a React / Vite / TypeScript + Ant Design workbench.
+面向企业垂直知识库的**单轮** RAG 问答：上传文档后异步切分入库，查询时用
+dense + 中文全文混合检索、RRF 融合与可选重排找证据，再让模型基于证据回答并给出
+可回溯的引用；证据不足或引用非法时按分层策略拒答。
 
-**Topics**: `rag` · `retrieval-augmented-generation` · `knowledge-base` · `fastapi` · `pgvector` · `postgresql` · `redis` · `react` · `vite` · `typescript` · `ant-design` · `hybrid-search` · `rerank` · `citation` · `multi-tenant` · `rbac` · `docker`
+技术栈：FastAPI · PostgreSQL/pgvector · SQLAlchemy 2 · Alembic · React 18 ·
+Vite · TypeScript · Ant Design。
 
-## 当前范围（Capability & Non-goals）
+## 功能范围
 
-**已实现**
-
-- 注册 / 登录、受保护路由；
-- 知识库：上传、异步 ingestion 状态轮询、失败重试、删除二次确认；
-- 单轮问答：检索 + 生成 + 引用回溯原文 + 拒答；
-- 多租户 RBAC、文档级 ACL、审计、Prometheus 指标；
-- Hybrid 检索（dense + CJK FTS）+ RRF + 可选 rerank；
-- 引用校验（未知编号 fail-closed）与分层拒答策略；
+- 注册 / 登录、JWT 认证与受保护路由；
+- 知识库：上传、异步 ingestion（状态轮询、失败重试、删除二次确认）；
+- 单轮问答：混合检索（dense + CJK 全文）、RRF、可选 rerank；
+- 引用校验（未知编号 fail-closed）、引用回溯原文、分层拒答；
+- 多租户 RBAC、文档级 ACL、审计日志、Prometheus 指标；
 - 浏览器本地问答历史（刷新/切换页面不丢）；
-- Docker Compose 一键部署；后端为 CPU-only 镜像。
+- Docker Compose 一键部署，后端为 CPU-only 镜像。
 
-**当前不做（Non-goals，避免过度声明）**
-
-- 多轮对话与跨轮上下文管理（后端有 chat/conversations，但 RAG 单轮未接）；
-- Agent 工具编排接线（`app/tools/` 框架已存在，但未暴露 API 与自身 API 工具集）；
-- 知识库级总结、聚合与治理（标签 / 集合 / 版本治理）；
-- 结构化抽取页面、多租户管理后台。
+明确不做：多轮对话与会话记忆、Agent 工具编排、结构化抽取、知识库治理后台。
+这些能力不属于“单轮混合 RAG 查询”的定位，相关历史代码已移除。
 
 ## 目录结构
 
-- `frontend/`：React + Vite + TypeScript 单轮垂直知识问答工作台；
-- 根目录其余部分：前端依赖的 FastAPI + PostgreSQL/pgvector + Redis 后端源码（未修改 API 契约、业务逻辑与 Alembic 迁移）；
-- `docker-compose.yml`：一键启动 `db / redis / migrate / api / worker / rag-ingestion-worker / frontend`。
+```text
+app/
+  api/          auth / user / rag 路由
+  core/         认证、依赖、日志、指标、中间件、异常
+  db/           异步会话与 ORM Base
+  llm/          provider 契约、DeepSeek adapter、V4 tokenizer 与上下文预算
+  models/       user / organization / rag / audit
+  rag/          解析、切分、embedding、pgvector、FTS、RRF、rerank、引用、拒答
+  repositories/ 组织、用户、ingestion job 数据访问
+  services/     问答编排、文档、ingestion、审计
+  workers/      RAG ingestion worker
+  tests/        单元与 PostgreSQL 集成测试
+alembic/        数据库迁移
+frontend/       React 单页工作台（查询、引用、文档管理）
+```
 
+## 快速开始（Docker Compose）
 
-- 默认组织取最早 membership，尚未实现 active organization 切换。
-- ~~`sentence-transformers` 当前会拉取 CUDA 版 `torch`，镜像过大~~ → 已在本项目 Dockerfile 中固定 CPU-only torch，镜像从约 10GB 降到约 2GB（见「前端工作台」章节的模型与 reranker 运维要点）。
-- 本机 50 用户测试不是生产容量证明，尚未做阶梯加压和资源监控。
+```bash
+cp .env.example .env
+# 至少填写 POSTGRES_PASSWORD、JWT_SECRET、DEEPSEEK_API_KEY
+docker compose up --build
+```
+
+- 前端：http://localhost:8080
+- API 文档：http://localhost:8000/docs
+- 健康检查：http://localhost:8000/health
+
+Compose 会启动 `db / migrate / api / rag-ingestion-worker / frontend`。
+embedding 与 reranker 模型缓存在 `hf_cache` 卷中；默认关闭 reranker
+（`RAG_RERANK_ENABLED=false`），检索退化为 Hybrid。
+
+## 本地开发
+
+要求 Python 3.12、Node 20、带 pgvector 的 PostgreSQL 17。
+
+```bash
+python -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+cp .env.example .env  # 按需修改
+.venv/bin/alembic upgrade head
+.venv/bin/uvicorn app.main:app --reload
+.venv/bin/python -m app.workers.run_rag_ingestion_worker  # 另开一个终端
+
+cd frontend
+npm ci
+npm run dev
+```
+
+## 关键配置
+
+| 变量 | 作用 |
+| --- | --- |
+| `DEEPSEEK_API_KEY / DEEPSEEK_BASE_URL / DEEPSEEK_MODEL` | LLM 供应商 |
+| `LLM_CONTEXT_WINDOW / LLM_MAX_OUTPUT_TOKENS / LLM_TOKEN_SAFETY_MARGIN` | 上下文预算 |
+| `EMBEDDING_MODEL` | 默认 `BAAI/bge-small-zh-v1.5`（512 维） |
+| `RAG_RERANK_ENABLED / RERANKER_MODEL` | 可选重排 |
+| `RAG_INGESTION_LEASE_SECONDS / POLL_SECONDS` | ingestion 任务租约与轮询 |
+| `RAG_UPLOAD_DIR` | 上传文件目录 |
+| `JWT_SECRET` | JWT 签名密钥（至少 32 字符） |
+
+## 测试与质量
+
+```bash
+.venv/bin/ruff check .
+.venv/bin/pyright app
+POSTGRES_DB=rag_test POSTGRES_TEST_DB=rag_test .venv/bin/pytest -q
+```
+
+测试需要可用的 PostgreSQL（启用 pgvector）与 `POSTGRES_TEST_DB`；
+集成测试会重建 public schema 后执行 `alembic upgrade head`。
+
+## 设计要点
+
+- **租户隔离**：`tenant_id` 只由服务端从组织 membership 推导，客户端请求体不接受；
+  检索在 SQL 层先按租户与文档 ACL 过滤，再排序取 top-k。
+- **引用可信**：模型只能引用本次检索注入的编号；出现未知编号按上游错误处理（502），
+  非拒答回答缺少引用也会转为拒答。
+- **分层拒答**：检索为空、上下文无有效引用、模型自述资料不足、引用缺失分别记录原因。
+- **异步 ingestion**：上传只登记任务；worker 用租约领取、解析、切分、embedding 入库，
+  失败可重试，内容哈希去重并按文档版本推进。
+- **部署体积**：Dockerfile 固定 CPU-only torch，避免 sentence-transformers 拉取 CUDA
+  依赖；镜像约 2GB。

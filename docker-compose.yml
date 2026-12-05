@@ -38,16 +38,6 @@ services:
       timeout: 3s
       retries: 10
 
-  redis:
-    image: redis:7-alpine
-    ports:
-      - "${REDIS_PORT:-6379}:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
   migrate:
     <<: *app-image
     command: ["alembic", "upgrade", "head"]
@@ -72,7 +62,6 @@ services:
       - "20"
     environment:
       <<: *database-connection
-      REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
@@ -97,8 +86,6 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      redis:
-        condition: service_healthy
       migrate:
         condition: service_completed_successfully
     healthcheck:
@@ -115,35 +102,11 @@ services:
     stop_grace_period: 30s
     restart: unless-stopped
 
-  worker:
-    <<: *app-image
-    command: ["python", "-m", "app.workers.run_message_retry_worker"]
-    environment:
-      <<: *database-connection
-      REDIS_URL: redis://redis:6379/0
-      WORKER_CONSUMER_NAME: ${WORKER_CONSUMER_NAME:-}
-      RAG_UPLOAD_DIR: /app/data/rag_uploads
-      LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      LOG_EXCEPTION_TRACEBACK: ${LOG_EXCEPTION_TRACEBACK:-false}
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
-    volumes:
-      - rag_uploads:/app/data/rag_uploads
-      - hf_cache:/app/.cache/huggingface
-    stop_grace_period: 30s
-    restart: unless-stopped
-
   rag-ingestion-worker:
     <<: *app-image
     command: ["python", "-m", "app.workers.run_rag_ingestion_worker"]
     environment:
       <<: *database-connection
-      REDIS_URL: redis://redis:6379/0
       RAG_UPLOAD_DIR: /app/data/rag_uploads
       RAG_INGESTION_LEASE_SECONDS: ${RAG_INGESTION_LEASE_SECONDS:-300}
       RAG_INGESTION_POLL_SECONDS: ${RAG_INGESTION_POLL_SECONDS:-1.0}

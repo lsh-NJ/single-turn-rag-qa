@@ -1,8 +1,6 @@
 import asyncio
 import os
 from pathlib import Path
-from unittest.mock import AsyncMock
-from urllib.parse import urlparse
 
 import httpx
 from alembic.config import Config
@@ -14,23 +12,6 @@ from alembic import command
 load_dotenv()
 os.environ["POSTGRES_DB"] = os.environ["POSTGRES_TEST_DB"]
 
-development_redis_url = os.environ["REDIS_URL"]
-test_redis_url = os.environ["REDIS_TEST_URL"]
-parsed_test_redis_url = urlparse(test_redis_url)
-test_redis_db = parsed_test_redis_url.path.lstrip("/")
-
-if (
-    development_redis_url == test_redis_url
-    or not test_redis_db.isdigit()
-    or int(test_redis_db) != 15
-):
-    raise RuntimeError(
-        "测试 Redis 必须使用与开发 Redis 不同的 15 号测试库，"
-        f"当前 REDIS_TEST_URL={test_redis_url!r}"
-    )
-
-os.environ["REDIS_URL"] = test_redis_url
-
 if not os.environ["POSTGRES_DB"].endswith("_test"):
     raise RuntimeError(
         f"测试库名必须以 _test 结尾，当前是 {os.environ['POSTGRES_DB']}"
@@ -40,9 +21,7 @@ if not os.environ["POSTGRES_DB"].endswith("_test"):
 import pytest  # noqa: E402
 
 from app.core.security import create_access_token  # noqa: E402
-from app.db.redis import close_redis, create_redis_client  # noqa: E402
 from app.db.session import AsyncSessionFactory, engine, get_db  # noqa: E402
-from app.llm.context import ContextSelector  # noqa: E402
 from app.llm.tokenization import ContextBudget  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.models.organization import (  # noqa: E402
@@ -51,6 +30,7 @@ from app.models.organization import (  # noqa: E402
     OrganizationRole,
 )
 from app.models.user import User  # noqa: E402
+from app.rag.context_builder import RagContextBuilder  # noqa: E402
 from app.rag.upload_storage import LocalFileStorage  # noqa: E402
 from app.tests.fakes import (  # noqa: E402
     ContentLengthTokenCounter,
@@ -79,20 +59,6 @@ async def _recreate_schema_and_upgrade() -> None:
 
 
 @pytest.fixture(scope="session")
-async def real_redis():
-    """真实且已校验为独立测试 DB 的 Redis 客户端。"""
-    client = create_redis_client(os.environ["REDIS_URL"])
-    try:
-        await client.ping()
-    except Exception as exc:
-        await close_redis(client)
-        raise RuntimeError("测试 Redis 不可用，拒绝运行测试") from exc
-
-    yield client
-    await close_redis(client)
-
-
-@pytest.fixture(scope="session")
 async def migrated_schema():
     """整个测试会话只从空库跑一次迁移，确保日常用例使用真实迁移后的结构。"""
     await _recreate_schema_and_upgrade()
@@ -100,20 +66,18 @@ async def migrated_schema():
 
 
 @pytest.fixture
-async def fresh_schema(migrated_schema, real_redis):
-    """每个用例清空业务数据和独立测试 Redis。"""
-    await real_redis.flushdb()
+async def fresh_schema(migrated_schema):
+    """每个用例清空业务数据。"""
     async with engine.begin() as conn:
         await conn.execute(
             text(
-                "TRUNCATE TABLE messages, conversations, memberships, "
-                "organizations, audit_logs, users, rag_ingestion_jobs, "
-                "rag_document_acl, rag_chunks, rag_documents "
+                "TRUNCATE TABLE memberships, organizations, audit_logs, "
+                "users, rag_ingestion_jobs, rag_document_acl, "
+                "rag_chunks, rag_documents "
                 "RESTART IDENTITY CASCADE"
             )
         )
     yield
-    await real_redis.flushdb()
 
 
 @pytest.fixture(scope="module")
@@ -159,32 +123,18 @@ def create_test_user(fresh_schema):
 
 
 @pytest.fixture
-def redis_client() -> AsyncMock:
-    """非缓存测试用的 Redis 替身；缓存集成测试必须另用真实 Redis。"""
-    client = AsyncMock()
-    client.get.return_value = None
-    return client
-
-
-@pytest.fixture
 def llm_provider() -> FakeLLMProvider:
     """测试必须显式注入 provider，绝不自动连接真实模型。"""
     return FakeLLMProvider()
 
 
 @pytest.fixture
-def context_selector() -> ContextSelector:
+def rag_context_builder() -> RagContextBuilder:
     """测试显式注入稳定、宽裕的预算，不加载生产 tokenizer。"""
-    return ContextSelector(
+    return RagContextBuilder(
         ContentLengthTokenCounter(),
         ContextBudget(context_window=1_000_000, output_reserve=1),
     )
-
-
-@pytest.fixture
-async def redis_test_client(fresh_schema, real_redis):
-    """缓存集成测试使用的真实 Redis；fresh_schema 已完成清理。"""
-    return real_redis
 
 
 @pytest.fixture
@@ -196,9 +146,8 @@ def rag_upload_storage(tmp_path) -> LocalFileStorage:
 @pytest.fixture
 async def client(
     fresh_schema,
-    redis_client,
     llm_provider,
-    context_selector,
+    rag_context_builder,
     rag_upload_storage,
 ):
     async def override_get_db():
@@ -207,7 +156,7 @@ async def client(
 
     test_app = create_app(
         llm_provider=llm_provider,
-        context_selector=context_selector,
+        rag_context_builder=rag_context_builder,
         rag_embedder=DeterministicEmbedder(),
         rag_upload_storage=rag_upload_storage,
         rag_reranker=None,

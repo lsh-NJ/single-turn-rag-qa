@@ -13,14 +13,12 @@ jobs:
     timeout-minutes: 20
     env:
       DRIVER: postgresql+asyncpg
-      POSTGRES_USER: chat_app
+      POSTGRES_USER: rag_app
       POSTGRES_PASSWORD: ci-only-database-password
-      POSTGRES_DB: chat_v2_test
-      POSTGRES_TEST_DB: chat_v2_test
+      POSTGRES_DB: rag_qa_test
+      POSTGRES_TEST_DB: rag_qa_test
       POSTGRES_HOST: localhost
       POSTGRES_PORT: "5432"
-      REDIS_URL: redis://localhost:6379/0
-      REDIS_TEST_URL: redis://localhost:6379/15
       JWT_SECRET: ci-only-jwt-secret-at-least-32-characters
       DEEPSEEK_API_KEY: ci-does-not-call-real-llm
       DEEPSEEK_BASE_URL: https://example.invalid
@@ -30,22 +28,13 @@ jobs:
       postgres:
         image: pgvector/pgvector:pg17
         env:
-          POSTGRES_USER: chat_app
+          POSTGRES_USER: rag_app
           POSTGRES_PASSWORD: ci-only-database-password
-          POSTGRES_DB: chat_v2_test
+          POSTGRES_DB: rag_qa_test
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U chat_app -d chat_v2_test"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
+          --health-cmd "pg_isready -U rag_app -d rag_qa_test"
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
@@ -78,11 +67,11 @@ jobs:
           --cov-fail-under=70
 
       - name: Build production image
-        run: docker build --tag ai-chat-backend-v2:ci .
+        run: docker build --tag single-turn-rag-qa:ci .
 
       - name: Verify production image excludes development tools
         run: >-
-          docker run --rm --entrypoint python ai-chat-backend-v2:ci
+          docker run --rm --entrypoint python single-turn-rag-qa:ci
           -c "import importlib.util;
           assert all(importlib.util.find_spec(name) is None
           for name in ('pytest', 'coverage', 'ruff', 'pyright', 'pre_commit'))"

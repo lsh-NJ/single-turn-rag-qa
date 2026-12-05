@@ -10,8 +10,6 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
 from app.db.base import Base
 from app.models.audit import AuditLog
-from app.models.conversation import Conversation
-from app.models.message import Message
 from app.models.organization import Membership, Organization
 from app.models.rag import (
     RagChunk,
@@ -24,8 +22,6 @@ from app.models.user import User
 # Importing every model registers its table on Base.metadata for autogenerate.
 _REGISTERED_MODELS = (
     AuditLog,
-    Conversation,
-    Message,
     Membership,
     Organization,
     RagChunk,

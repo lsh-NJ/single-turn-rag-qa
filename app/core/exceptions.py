@@ -19,20 +19,8 @@ class LLMUpstreamError(LLMServiceError):
         super().__init__(message)
         self.status_code = status_code
 
-    @property
-    def retryable(self) -> bool:
-        """网络错误（无状态码）和 5xx 可重试；4xx 不可重试。"""
-        return self.status_code is None or self.status_code >= 500
-
-class LLMStreamError(LLMServiceError):
-    """模型流式传输过程中发生错误。"""
-
 class LLMResponseFormatError(LLMServiceError):
     """模型响应格式不符合预期。"""
-
-# 对话错误：
-class ConversationNotFoundError(Exception):
-    pass
 
 
 # RAG 生成结果校验错误：

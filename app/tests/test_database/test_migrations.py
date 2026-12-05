@@ -32,13 +32,31 @@ async def test_empty_schema_upgrade_creates_all_tables(upgraded_empty_schema):
         tables = {row[0] for row in rows}
 
     assert {
-        "conversations",
-        "messages",
+        "users",
         "organizations",
         "memberships",
         "audit_logs",
+        "rag_documents",
+        "rag_chunks",
+        "rag_document_acl",
+        "rag_ingestion_jobs",
         "alembic_version",
     } <= tables
+
+
+# 目标：多轮 chat 已废弃，空库迁移后不应再创建 conversations / messages
+async def test_empty_schema_has_no_legacy_chat_tables(upgraded_empty_schema):
+    async with engine.connect() as conn:
+        rows = await conn.execute(
+            text(
+                "SELECT tablename FROM pg_tables "
+                "WHERE schemaname = 'public'"
+            )
+        )
+        tables = {row[0] for row in rows}
+
+    assert "conversations" not in tables
+    assert "messages" not in tables
 
 
 # 目标：迁移完成后 alembic_version 与代码最新版本一致
@@ -89,32 +107,3 @@ async def test_organization_migration_backfills_personal_membership(
     for user_id, tenant_key, role in backfilled:
         assert tenant_key == f"user:{user_id}"
         assert role == "owner"
-
-
-async def test_repair_migration_renames_legacy_completeness_column(
-    upgraded_empty_schema,
-):
-    config = _alembic_config()
-    await asyncio.to_thread(command.downgrade, config, "c7d8e9f0a1b2")
-
-    async with engine.begin() as conn:
-        await conn.execute(
-            text(
-                "ALTER TABLE messages "
-                "RENAME COLUMN is_complete TO is_completed"
-            )
-        )
-
-    await asyncio.to_thread(command.upgrade, config, "head")
-
-    async with engine.connect() as conn:
-        rows = await conn.execute(
-            text(
-                "SELECT column_name FROM information_schema.columns "
-                "WHERE table_name = 'messages'"
-            )
-        )
-        columns = {row[0] for row in rows}
-
-    assert "is_complete" in columns
-    assert "is_completed" not in columns

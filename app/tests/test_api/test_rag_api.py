@@ -4,10 +4,10 @@ import httpx
 
 from app.core.security import create_access_token
 from app.db.session import AsyncSessionFactory, get_db
-from app.llm.context import ContextSelector
 from app.llm.tokenization import ContextBudget
 from app.main import create_app
 from app.rag.chunking import Chunk
+from app.rag.context_builder import RagContextBuilder
 from app.rag.documents import Document
 from app.rag.postgres_store import PostgresChunkStore, PostgresDocumentStore
 from app.rag.retrieval import ChunkHit
@@ -77,8 +77,8 @@ def _hit_variant(
     )
 
 
-def _selector() -> ContextSelector:
-    return ContextSelector(
+def _context_builder() -> RagContextBuilder:
+    return RagContextBuilder(
         ContentLengthTokenCounter(),
         ContextBudget(context_window=10_000, output_reserve=1),
     )
@@ -146,7 +146,7 @@ async def _seed_chunk(
 async def _client_with_retriever(retriever, provider, reranker=None):
     test_app = create_app(
         llm_provider=provider,
-        context_selector=_selector(),
+        rag_context_builder=_context_builder(),
         rag_retriever_factory=lambda session, access, embedder: retriever,
         rag_reranker=reranker,
         rag_reranker_configured=True,

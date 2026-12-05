@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "AI Chat Backend V2",
-    "description": "多用户 AI Chat + RAG 后端。覆盖 JWT 认证、组织 RBAC、文档 ACL、异步 ingestion、Hybrid 检索、可选 rerank、审计、结构化日志、Prometheus 指标与优雅关闭。",
-    "version": "0.20.0"
+    "title": "Single-turn RAG QA Backend",
+    "description": "单轮垂直知识库 RAG 问答后端：JWT 认证、多租户 RBAC、文档 ACL、异步 ingestion、Hybrid 检索（dense + CJK FTS）、可选 rerank、引用校验、分层拒答、审计与 Prometheus 指标。",
+    "version": "1.0.0"
   },
   "paths": {
     "/health": {
@@ -21,221 +21,6 @@
                   },
                   "type": "object",
                   "title": "Response Health Health Get"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/chat": {
-      "post": {
-        "tags": [
-          "chat"
-        ],
-        "summary": "Chat",
-        "operationId": "chat_chat_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChatRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChatResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
-      }
-    },
-    "/chat/stream": {
-      "post": {
-        "tags": [
-          "chat"
-        ],
-        "summary": "Chat Stream",
-        "operationId": "chat_stream_chat_stream_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChatRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
-      }
-    },
-    "/conversations": {
-      "get": {
-        "tags": [
-          "conversations"
-        ],
-        "summary": "List Conversations",
-        "operationId": "list_conversations_conversations_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ConversationOut"
-                  },
-                  "type": "array",
-                  "title": "Response List Conversations Conversations Get"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
-      },
-      "post": {
-        "tags": [
-          "conversations"
-        ],
-        "summary": "Create Conversation",
-        "operationId": "create_conversation_conversations_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConversationCreateRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConversationOut"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
-      }
-    },
-    "/conversations/{conversation_id}/messages": {
-      "get": {
-        "tags": [
-          "conversations"
-        ],
-        "summary": "List Messages",
-        "operationId": "list_messages_conversations__conversation_id__messages_get",
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "conversation_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Conversation Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/MessageOut"
-                  },
-                  "title": "Response List Messages Conversations  Conversation Id  Messages Get"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -343,52 +128,6 @@
                   },
                   "type": "array",
                   "title": "Response Get Users Users Get"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
-      }
-    },
-    "/structured/extract": {
-      "post": {
-        "tags": [
-          "structured"
-        ],
-        "summary": "Structured Extract",
-        "operationId": "structured_extract_structured_extract_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StructuredExtractRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StructuredExtractResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -844,6 +583,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
           }
@@ -853,97 +593,6 @@
           "file"
         ],
         "title": "Body_upload_rag_document_rag_documents_post"
-      },
-      "ChatRequest": {
-        "properties": {
-          "conversation_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Conversation Id"
-          },
-          "message": {
-            "type": "string",
-            "maxLength": 2000,
-            "minLength": 1,
-            "title": "Message"
-          }
-        },
-        "type": "object",
-        "required": [
-          "message"
-        ],
-        "title": "ChatRequest"
-      },
-      "ChatResponse": {
-        "properties": {
-          "conversation_id": {
-            "type": "integer",
-            "title": "Conversation Id"
-          },
-          "reply": {
-            "type": "string",
-            "title": "Reply"
-          }
-        },
-        "type": "object",
-        "required": [
-          "conversation_id",
-          "reply"
-        ],
-        "title": "ChatResponse"
-      },
-      "ConversationCreateRequest": {
-        "properties": {
-          "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Title"
-          }
-        },
-        "type": "object",
-        "title": "ConversationCreateRequest"
-      },
-      "ConversationOut": {
-        "properties": {
-          "id": {
-            "type": "integer",
-            "title": "Id"
-          },
-          "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Title"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "created_at"
-        ],
-        "title": "ConversationOut"
       },
       "DocumentStatus": {
         "type": "string",
@@ -979,45 +628,6 @@
         ],
         "title": "IngestionJobStatus",
         "description": "一次文档 ingestion 的生命周期状态。"
-      },
-      "MessageOut": {
-        "properties": {
-          "id": {
-            "type": "integer",
-            "title": "Id"
-          },
-          "conversation_id": {
-            "type": "integer",
-            "title": "Conversation Id"
-          },
-          "role": {
-            "type": "string",
-            "title": "Role"
-          },
-          "content": {
-            "type": "string",
-            "title": "Content"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          },
-          "is_complete": {
-            "type": "boolean",
-            "title": "Is Complete"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "conversation_id",
-          "role",
-          "content",
-          "created_at",
-          "is_complete"
-        ],
-        "title": "MessageOut"
       },
       "RagAnswerResponse": {
         "properties": {
@@ -1391,44 +1001,6 @@
         ],
         "title": "RegisterRequest"
       },
-      "StructuredExtractRequest": {
-        "properties": {
-          "text": {
-            "type": "string",
-            "maxLength": 2000,
-            "minLength": 1,
-            "title": "Text"
-          }
-        },
-        "type": "object",
-        "required": [
-          "text"
-        ],
-        "title": "StructuredExtractRequest"
-      },
-      "StructuredExtractResponse": {
-        "properties": {
-          "conversation_id": {
-            "type": "integer",
-            "title": "Conversation Id"
-          },
-          "topic": {
-            "type": "string",
-            "title": "Topic"
-          },
-          "sentiment": {
-            "type": "string",
-            "title": "Sentiment"
-          }
-        },
-        "type": "object",
-        "required": [
-          "conversation_id",
-          "topic",
-          "sentiment"
-        ],
-        "title": "StructuredExtractResponse"
-      },
       "TokenOut": {
         "properties": {
           "access_token": {
@@ -1537,18 +1109,6 @@
     {
       "name": "user",
       "description": "管理员用户管理接口。"
-    },
-    {
-      "name": "conversations",
-      "description": "按当前用户隔离的会话与消息接口。"
-    },
-    {
-      "name": "chat",
-      "description": "普通与 SSE 流式 Chat；LLM 调用期间不持有数据库事务。"
-    },
-    {
-      "name": "structured",
-      "description": "结构化信息抽取。"
     },
     {
       "name": "rag",
