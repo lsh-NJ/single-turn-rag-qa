@@ -8,9 +8,11 @@ htmlcov/
 .mypy_cache/
 .pyright/
 .ruff_cache/
-load_tests/results/*
-!load_tests/results/.gitkeep
 .DS_Store
+
+# 本地 IDE 配置
+.idea/
+.vscode/
 
 *.md
 *.MD

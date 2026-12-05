@@ -17,9 +17,6 @@ Vite · TypeScript · Ant Design。
 - 浏览器本地问答历史（刷新/切换页面不丢）；
 - Docker Compose 一键部署，后端为 CPU-only 镜像。
 
-明确不做：多轮对话与会话记忆、Agent 工具编排、结构化抽取、知识库治理后台。
-这些能力不属于“单轮混合 RAG 查询”的定位，相关历史代码已移除。
-
 ## 目录结构
 
 ```text
@@ -56,10 +53,11 @@ embedding 与 reranker 模型缓存在 `hf_cache` 卷中；默认关闭 reranker
 
 ## 本地开发
 
-要求 Python 3.12、Node 20、带 pgvector 的 PostgreSQL 17。
+要求 **Python 3.12**（必须；代码使用 3.11+ 的 `StrEnum`，且
+`sentence-transformers>=6` 不支持 3.9/3.10）、Node 20、带 pgvector 的 PostgreSQL 17。
 
 ```bash
-python -m venv .venv
+python3.12 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 cp .env.example .env  # 按需修改
 .venv/bin/alembic upgrade head
@@ -70,6 +68,10 @@ cd frontend
 npm ci
 npm run dev
 ```
+
+> 如果创建环境时报 `No matching distribution found for sentence-transformers`，
+> 说明当前解释器是 3.9/3.10。删除 `.venv`，用 Python 3.12 重建即可；
+> 也可以用 `uv venv .venv --python 3.12` 快速切换。
 
 ## 关键配置
 
