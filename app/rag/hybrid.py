@@ -40,6 +40,12 @@ class AsyncHybridRetriever:
         rrf_k: int = 60,
         candidate_multiplier: int = 4,
     ) -> None:
+        """组合两路检索器。
+
+        每一路先各取 top_k * candidate_multiplier 个候选（默认 4 倍，扩大召回
+        池），再用 RRF 融合并截到最终 top_k。放大候选池能缓解“单路第 1 名
+        在另一路排名很低”导致的融合偏差。
+        """
         if not isinstance(sparse_retriever, AsyncRetriever):
             raise TypeError("sparse_retriever must implement AsyncRetriever")
         if not isinstance(dense_retriever, AsyncRetriever):
@@ -60,17 +66,23 @@ class AsyncHybridRetriever:
         top_k: int = 10,
         metadata_filter: Mapping[str, Any] | None = None,
     ) -> Sequence[ChunkHit]:
-        """分别检索后做 RRF 融合，返回融合后的 top-k。"""
+        """分别检索后做 RRF 融合，返回融合后的 top-k。
+
+        metadata / 租户 / ACL 过滤都在两个分支各自的 SQL 里完成，这里只负责
+        扩大候选池和融合排名，不重复做权限判断。
+        """
         validate_query(query)
         validate_top_k(top_k)
         if metadata_filter is not None and not isinstance(metadata_filter, Mapping):
             raise TypeError("metadata_filter must be a mapping")
 
+        # 候选池要比最终 top_k 大，否则另一路的高分结果没机会参与融合。
         # candidate_multiplier 已校验为正整数，因此 candidate_k >= top_k。
         candidate_k = top_k * self._candidate_multiplier
 
         # 注意：这里必须顺序 await。同一个 AsyncSession 被两个协程并发使用时，
         # asyncpg 会报 “another operation is in progress”。
+        # 先稀疏后稠密，两次 SQL 顺序执行；同一 session 不能并发。
         sparse_hits = await self._sparse_retriever.search(
             query,
             top_k=candidate_k,
@@ -82,6 +94,7 @@ class AsyncHybridRetriever:
             metadata_filter=metadata_filter,
         )
 
+        # RRF 会丢掉原始 score，只保留排名信息；最终 rank 从 1 重新编号。
         return rrf_fuse(
             [sparse_hits, dense_hits],
             k=self._rrf_k,

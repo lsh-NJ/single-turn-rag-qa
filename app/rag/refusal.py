@@ -37,11 +37,12 @@ class RefusalReason(StrEnum):
 class RagRefusalPolicy:
     """可配置的拒答规则，默认只拒绝真正没有证据的情况。"""
 
-    min_evidence: int = 1 # 调用前检查 CHunkHit 数量
+    min_evidence: int = 1  # 检索后：少于这个数量的命中直接拒答
     min_top_score: float | None = None
-    require_citation: bool = True # 调用后检查 LLM 使用 ChunkHit 情况
+    require_citation: bool = True  # 生成后：非拒答回答必须引用证据
 
     def __post_init__(self) -> None:
+        """把配置校验成不可变对象，避免运行时出现半非法策略。"""
         if isinstance(self.min_evidence, bool) or not isinstance(
             self.min_evidence,
             int,
@@ -66,7 +67,11 @@ class RagRefusalPolicy:
         self,
         hits: Sequence[ChunkHit],
     ) -> RefusalReason | None:
-        """生成前的确定性守门：检查命中数量和可选的最低分。"""
+        """生成前的确定性守门：检查命中数量和可选的最低分。
+
+        min_top_score 是可选阈值，因为 BM25、余弦相似度和 RRF 的分数尺度
+        不同，不能直接共用一个经验值；没有评测依据时保持 None，只做数量守门。
+        """
         if any(not isinstance(hit, ChunkHit) for hit in hits):
             raise TypeError("hits must contain ChunkHit values")
         if len(hits) < self.min_evidence:
@@ -88,7 +93,11 @@ class RagRefusalPolicy:
 
     @staticmethod
     def is_model_refusal(answer: str) -> bool:
-        """识别模型是否返回了资料不足的拒答语义。"""
+        """识别模型是否返回了资料不足的拒答语义。
+
+        这是保守的字符串启发式：只匹配 prompt 约定的固定短语，并去掉末尾
+        标点。它不试图理解同义表达，避免把正常回答误判成拒答。
+        """
         if not isinstance(answer, str):
             raise TypeError("answer must be a string")
         normalized = answer.strip().rstrip("。.!！")
@@ -100,7 +109,11 @@ class RagRefusalPolicy:
         answer: str,
         citations: Sequence[RagCitation],
     ) -> bool:
-        """要求非拒答回答必须有引用；否则拒绝这次生成结果。"""
+        """要求非拒答回答必须有引用；否则拒绝这次生成结果。
+
+        逻辑：策略关闭 → 放行；已有引用 → 放行；模型已明确拒答 → 放行；
+        其余“有内容但没有引用”的回答视为不可信，转为 MISSING_CITATION。
+        """
         if not self.require_citation:
             return False
         if citations:

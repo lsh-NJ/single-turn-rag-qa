@@ -97,6 +97,7 @@ async def _record_audit(
 
 
 def _to_response(answer: RagAnswer) -> RagAnswerResponse:
+    """把领域对象 RagAnswer 转成稳定的 API 响应模型。"""
     return RagAnswerResponse(
         answer=answer.answer,
         citations=[
@@ -118,6 +119,7 @@ def _to_response(answer: RagAnswer) -> RagAnswerResponse:
 
 
 def _to_upload_response(job: IngestionJob) -> RagDocumentUploadResponse:
+    """上传成功后只返回任务摘要；文档内容由 worker 异步处理。"""
     assert job.created_at is not None
     return RagDocumentUploadResponse(
         job_id=job.job_id,
@@ -130,6 +132,7 @@ def _to_upload_response(job: IngestionJob) -> RagDocumentUploadResponse:
 
 
 def _to_job_response(job: IngestionJob) -> RagIngestionJobResponse:
+    """把 ingestion job 的完整状态映射给前端轮询接口。"""
     assert job.created_at is not None
     assert job.updated_at is not None
     return RagIngestionJobResponse(
@@ -149,6 +152,7 @@ def _to_job_response(job: IngestionJob) -> RagIngestionJobResponse:
 
 
 def _to_document_out(document: Document) -> RagDocumentOut:
+    """把存储层 Document 映射成列表/详情响应，并补齐版本与状态默认值。"""
     metadata = document.metadata
     raw_status = metadata.get("status", DocumentStatus.ACTIVE.value)
     return RagDocumentOut(
@@ -371,13 +375,22 @@ async def rag_query(
     context: OrganizationContext = Depends(require_rag_viewer),
     session: AsyncSession = Depends(get_db),
 ) -> RagAnswerResponse:
+    """单轮 RAG 问答：组装请求级检索器，交给 RagQueryService 编排。
+
+    安全边界：
+    - 租户来自服务端解析出的 OrganizationContext，请求体里没有 tenant_id；
+    - ACL 上下文随检索器进入 SQL，权限过滤发生在排序/截断之前；
+    - reranker 只是可选装饰器，未配置时直接使用 hybrid 检索结果。
+    """
     try:
+        # 1) 把“当前用户 + 组织”翻译成检索层能用的访问上下文。
         access = RagAccessContext(
             tenant_key=context.tenant_key,
             actor_id=context.user.id,
             is_admin=context.role
             in {OrganizationRole.OWNER, OrganizationRole.ADMIN},
         )
+        # 2) 组合根创建 hybrid retriever；这里不关心 pgvector/FTS 细节。
         base_retriever = request.app.state.rag_retriever_factory(
             session,
             access,
@@ -388,6 +401,7 @@ async def rag_query(
             request.app.state.rag_reranker,
             recall_top_k=request.app.state.rag_rerank_recall_top_k,
         )
+        # 3) 生成前拒答、上下文构造、LLM 调用、引用校验都由服务层完成。
         service = RagQueryService(
             retriever=retriever,
             provider=request.app.state.llm_provider,
@@ -405,6 +419,7 @@ async def rag_query(
             detail=str(exc),
         ) from exc
 
+    # 审计只记录查询元数据，不记录问题原文或回答正文。
     await _record_audit(
         session,
         context=context,

@@ -47,6 +47,7 @@ class Chunk:
 
 
 def _validate_params(chunk_size: int, overlap: int) -> None:
+    """切分参数 fail-closed：chunk_size 为正，overlap 非负且小于 chunk_size。"""
     if not isinstance(chunk_size, int) or isinstance(chunk_size, bool):
         raise TypeError("chunk_size must be an integer")
     if not isinstance(overlap, int) or isinstance(overlap, bool):
@@ -67,9 +68,13 @@ def chunk_document(
 ) -> list[Chunk]:
     """把 Document 按固定长度 + 重叠切成 Chunk。
 
+    切分方式是“滑动字符窗口”：窗口长度 chunk_size，步长
+    chunk_size - overlap。overlap 让相邻窗口共享一段文字，避免答案正好
+    落在边界时两边都检索不到。
+
     - start/end 是 chunk 在 document.content 中的字符位置；
     - 每个 chunk 继承文档元数据，并附加 chunk_index / chunk_count；
-    - 纯空白窗口不产出 chunk。
+    - 纯空白窗口不产出 chunk；chunk id 由文档 id 与位置共同决定，可复现。
     """
     if not isinstance(document, Document):
         raise TypeError("document must be a Document")
@@ -79,12 +84,14 @@ def chunk_document(
     if not content:
         raise ValueError("cannot chunk an empty document")
 
+    # step 是窗口每次前进的字符数；overlap 越大，step 越小。
     step = chunk_size - overlap
     raw_windows: list[tuple[int, int]] = []
 
     start = 0
     while start < len(content):
         end = min(start + chunk_size, len(content))
+        # 只有含非空白内容的窗口才保留，避免把纯换行/空格写成 chunk。
         if content[start:end].strip():
             raw_windows.append((start, end))
         if end == len(content):

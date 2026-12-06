@@ -35,6 +35,21 @@ alembic/        数据库迁移
 frontend/       React 单页工作台（查询、引用、文档管理）
 ```
 
+## 代码导读
+
+一次查询（按调用顺序）：
+
+1. [app/api/rag.py](app/api/rag.py)：`rag_query` 解析组织上下文、组装检索器；
+2. [app/services/rag_service.py](app/services/rag_service.py)：`RagQueryService.ask` 串联检索、拒答、上下文与生成；
+3. [app/rag/composition.py](app/rag/composition.py)：dense + FTS + RRF 的组合根；
+4. [app/rag/context_builder.py](app/rag/context_builder.py)：给证据编号并按 token 预算裁剪；
+5. [app/rag/citation.py](app/rag/citation.py) 与 [app/rag/refusal.py](app/rag/refusal.py)：引用校验与分层拒答。
+
+一次入库：
+[app/api/rag.py](app/api/rag.py) 上传 → [app/rag/ingestion_processor.py](app/rag/ingestion_processor.py) → 解析/切分 → [app/rag/ingestion.py](app/rag/ingestion.py) → [app/rag/postgres_store.py](app/rag/postgres_store.py)。
+
+更完整的链路说明见 [app/rag/__init__.py](app/rag/__init__.py) 顶部 docstring。
+
 ## 快速开始（Docker Compose）
 
 ```bash

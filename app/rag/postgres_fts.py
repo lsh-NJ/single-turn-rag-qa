@@ -61,6 +61,11 @@ class PostgresFullTextRetriever:
         tenant_id: str,
         access: RagAccessContext | None = None,
     ) -> None:
+        """绑定一个已开启事务的 session 与租户；access 用于 SQL 层 ACL。
+
+        access 必须与 tenant_id 指向同一租户，避免“查 A 租户、按 B 租户
+        的权限过滤”这种越权组合。
+        """
         if not isinstance(tenant_id, str) or not tenant_id.strip():
             raise ValueError("tenant_id must be a non-empty string")
         if access is not None:
@@ -79,12 +84,20 @@ class PostgresFullTextRetriever:
         top_k: int = 10,
         metadata_filter: Mapping[str, Any] | None = None,
     ) -> Sequence[ChunkHit]:
-        """按全文相关度返回 top-k ChunkHit。"""
+        """按全文相关度返回 top-k ChunkHit。
+
+        关键点：
+        - 索引与查询都用 simple 配置，避免依赖 zhparser/pg_jieba 扩展；
+        - 中文按单字切开后，查询用 OR 组合，命中任意一字都能召回；
+        - 租户、文档状态、metadata、ACL 全部在 SQL 的 WHERE 里先过滤，
+          再 ORDER BY rank + LIMIT，保证权限不会因为截断而泄漏。
+        """
         validate_query(query)
         validate_top_k(top_k)
         if metadata_filter is not None and not isinstance(metadata_filter, Mapping):
             raise TypeError("metadata_filter must be a mapping")
 
+        # 右侧表达式必须与迁移里创建的 GIN 表达式索引保持一致，否则用不上索引。
         search_vector = func.to_tsvector(
             _TS_CONFIG,
             _segment_cjk(RagChunk.content),
@@ -102,6 +115,8 @@ class PostgresFullTextRetriever:
         else:
             # 纯英文/数字保留 PostgreSQL 的 websearch AND 语义。
             ts_query = func.websearch_to_tsquery(_TS_CONFIG, query)
+        # ts_rank_cd 是 cover density 排序，不是 BM25；这里只把它当作
+        # hybrid 的稀疏分支基线。
         rank = func.ts_rank_cd(search_vector, ts_query).label("rank")
 
         statement = (
@@ -119,10 +134,12 @@ class PostgresFullTextRetriever:
                 search_vector.op("@@")(ts_query),
             )
         )
+        # metadata 过滤用 JSONB 包含语义，对应 chunk.metadata 的精确键值。
         if metadata_filter is not None:
             statement = statement.where(
                 RagChunk.chunk_metadata.contains(metadata_filter)
             )
+        # 文档级 ACL 也必须在 LIMIT 之前生效，否则被截断前的排序会泄露不可见文档。
         if self._access is not None:
             access_condition = document_access_condition(self._access)
             if access_condition is not None:

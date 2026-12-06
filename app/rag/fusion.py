@@ -16,6 +16,7 @@ from app.rag.retrieval import ChunkHit
 
 
 def _validate_positive_int(value: object, name: str) -> int:
+    """RRF 参数必须是正整数；bool 虽然是 int，但语义上不允许。"""
     if isinstance(value, bool) or not isinstance(value, int):
         raise TypeError(f"{name} must be an integer")
     if value <= 0:
@@ -34,6 +35,10 @@ def rrf_fuse(
     - `result_lists`：每个元素是一个检索器返回的、已按相关性降序排列的榜单；
     - `k`：RRF 平滑常数，默认 60；值越大，越弱化“排名第一”的绝对优势；
     - `top_k`：融合后返回的候选数。
+
+    计算方式：对每个榜单，第 rank 名的 chunk 贡献 1 / (k + rank)；同一 chunk
+    出现在多个榜单时分数累加。这样多路都靠前的候选会胜出，而不需要比较
+    dense 与 BM25 本来不可比的原始分数。
 
     不变量：
     - 同一个榜单里不能重复出现同一个 chunk.id；
@@ -60,16 +65,20 @@ def rrf_fuse(
                 )
             seen_in_list.add(chunk_id)
 
+            # 同一 chunk 在不同分支里必须指向同一份内容，否则融合结果会出现
+            # “同一个 id 但正文不同”的歧义，直接 fail-closed。
             existing = chunks.get(chunk_id)
             if existing is not None and existing != hit.chunk:
                 raise ValueError(
                     f"chunk payload differs across result lists: {chunk_id}"
                 )
             chunks.setdefault(chunk_id, hit.chunk)
+            # RRF 只看排名，不看原始 score，避免不同检索器的分数量纲互相污染。
             scores[chunk_id] = scores.get(chunk_id, 0.0) + 1.0 / (
                 validated_k + rank
             )
 
+    # 分数降序；RRF 分数可能完全相同，用 chunk_id 兜底保证确定性。
     ranked = sorted(
         scores.items(),
         key=lambda item: (-item[1], item[0]),

@@ -51,6 +51,11 @@ class CrossEncoderReranker:
         device: str | None = None,
         model_loader: Callable[[], Any] | None = None,
     ) -> None:
+        """记录模型名与设备，但不在构造时加载模型。
+
+        model_loader 仅用于测试注入替身；生产路径在首次 rerank 时才 import
+        sentence-transformers 并加载 CrossEncoder，避免拖慢应用启动。
+        """
         if not isinstance(model_name, str) or not model_name.strip():
             raise ValueError("model_name must be a non-empty string")
         if device is not None and (
@@ -76,6 +81,11 @@ class CrossEncoderReranker:
         *,
         top_k: int = 5,
     ) -> Sequence[ChunkHit]:
+        """对候选重新打分并返回 top_k，rank 从 1 重新编号。
+
+        每个候选与 query 组成 (query, passage) 对，交给 CrossEncoder 打一个
+        相关性分；按分数降序、同分按 chunk_id 升序排序，再截断 top_k。
+        """
         validate_query(query)
         validate_top_k(top_k)
         if isinstance(candidates, (str, bytes)) or not isinstance(
@@ -91,6 +101,7 @@ class CrossEncoderReranker:
             if not isinstance(candidate, ChunkHit):
                 raise TypeError("candidates must contain ChunkHit instances")
 
+        # 真正把 (query, chunk 正文) 成对送进模型；这一步是 rerank 的核心。
         model = self._ensure_loaded()
         pairs = [
             (query, candidate.chunk.content)
@@ -112,6 +123,7 @@ class CrossEncoderReranker:
         )
 
     def _ensure_loaded(self) -> Any:
+        """懒加载模型：成功一次后缓存，后续复用同一个实例。"""
         if self._model is not None:
             return self._model
 

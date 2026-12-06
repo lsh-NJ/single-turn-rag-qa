@@ -20,7 +20,11 @@ _CITATION_LABEL_RE = re.compile(r"\[(\d+)\]")
 
 
 def extract_citation_labels(answer: str) -> tuple[str, ...]:
-    """按首次出现顺序提取回答中的引用编号，并去重。"""
+    """按首次出现顺序提取回答中的引用编号，并去重。
+
+    只识别 [数字] 形式；[abc]、[1,2] 等都不会被当成合法引用。去重的目的
+    是让“同一证据被引用多次”在返回结果里只出现一次。
+    """
     if not isinstance(answer, str):
         raise TypeError("answer must be a string")
 
@@ -39,7 +43,12 @@ def validate_answer_citations(
     answer: str,
     available_citations: Sequence[RagCitation],
 ) -> tuple[RagCitation, ...]:
-    """返回回答实际引用的 citation；出现未知编号时 fail-closed。"""
+    """返回回答实际引用的 citation；出现未知编号时 fail-closed。
+
+    这里的“合法”只取决于本次构建上下文时注入的 labels。模型编造 [99]
+    不会被静默忽略，而是抛 RagCitationError，由 API 层转成上游错误
+    （当前实现是 502），避免伪造引用进入用户可见的回答。
+    """
     if isinstance(available_citations, (str, bytes)) or not isinstance(
         available_citations,
         Sequence,
@@ -53,6 +62,7 @@ def validate_answer_citations(
             raise ValueError("available citation labels must be unique")
         citations_by_label[citation.label] = citation
 
+    # 只返回“答案真的引用到”的 citation，而不是把全部证据都塞进响应。
     used: list[RagCitation] = []
     unknown: list[str] = []
     for label in extract_citation_labels(answer):

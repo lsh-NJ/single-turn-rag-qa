@@ -14,6 +14,7 @@ async def get_users(
     _admin: User = Depends(require_admin),
     session: AsyncSession = Depends(get_db),
 ):
+    """管理员查看用户列表；依赖 require_admin 完成权限校验。"""
     users = await list_users(session)
     return [UserOut.model_validate(user) for user in users]
 

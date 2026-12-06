@@ -45,6 +45,7 @@ def verify_password(password: str, hashed: str) -> bool:
 
 # 创建身份凭证 token
 def create_access_token(user_id: int, time_: int = 30) -> str:
+    """签发 HS256 JWT；sub 存 user_id，exp 默认 30 分钟后过期。"""
     payload = {
         "sub": str(user_id),
         "exp": datetime.now(timezone.utc) + timedelta(minutes=time_),
@@ -54,6 +55,7 @@ def create_access_token(user_id: int, time_: int = 30) -> str:
 
 # 验证身份凭证 token
 def decode_access_token(token: str) -> int:
+    """校验签名与过期时间，返回 user_id；任何异常都转成 InvalidTokenError。"""
     try:
         pyload = jwt.decode(
             token,

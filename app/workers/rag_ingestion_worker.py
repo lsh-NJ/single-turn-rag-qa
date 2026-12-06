@@ -44,6 +44,11 @@ class RagIngestionWorker:
         session_factory: SessionFactory = AsyncSessionFactory,
         lease_seconds: int = 300,
     ) -> None:
+        """lease_seconds 是 running 任务的有效期。
+
+        超过这个时间仍未完成的任务会被认为“worker 已崩溃”，由
+        recover_stale_jobs 重新放回 pending 或直接标记 failed。
+        """
         if lease_seconds <= 0:
             raise ValueError("lease_seconds must be positive")
         self._processor = processor
@@ -51,7 +56,10 @@ class RagIngestionWorker:
         self._lease_seconds = lease_seconds
 
     async def recover_stale_jobs(self) -> int:
-        """把租约过期的 running 任务恢复为 pending 或 failed。"""
+        """把租约过期的 running 任务恢复为 pending 或 failed。
+
+        让进程崩溃后不会留下永远卡在 running、也没有人能领取的任务。
+        """
         async with self._session_factory() as session:
             repository = RagIngestionJobWorkerRepository(session)
             recovered = await repository.recover_stale_running(
@@ -61,7 +69,13 @@ class RagIngestionWorker:
             return recovered
 
     async def run_once(self) -> bool:
-        """处理一个任务；没有可领取任务时返回 False。"""
+        """处理一个任务；没有可领取任务时返回 False。
+
+        三个阶段：
+        1. claim_next 原子领取任务并标记 running；
+        2. processor 解析/切分/embedding/写库；
+        3. 文档激活 + 任务成功在同一事务里提交。
+        """
         job = await self._claim_one()
         if job is None:
             return False
@@ -104,6 +118,7 @@ class RagIngestionWorker:
         return True
 
     async def _claim_one(self) -> IngestionJob | None:
+        """领取一个 pending 任务；仓库层用行锁/租约保证不会重复领取。"""
         async with self._session_factory() as session:
             repository = RagIngestionJobWorkerRepository(session)
             job = await repository.claim_next()
@@ -111,6 +126,10 @@ class RagIngestionWorker:
             return job
 
     async def _handle_failure(self, job: IngestionJob, exc: Exception) -> None:
+        """失败收尾：未达上限回 pending，达到上限转 failed。
+
+        错误信息截断到 2000 字符，避免日志/数据库被超长异常撑爆。
+        """
         error_message = f"{type(exc).__name__}: {exc}"[:2000]
         logger.error(
             "rag ingestion job failed",
@@ -175,6 +194,7 @@ async def run_forever(
                 )
             last_recovery = now
 
+        # 有任务就立刻处理下一个，不必等待 poll_interval；空闲时才休眠。
         processed = await worker.run_once()
         if processed:
             continue

@@ -40,6 +40,11 @@ class RerankedRetriever:
         reranker: Reranker,
         recall_top_k: int = 20,
     ) -> None:
+        """recall_top_k 是 rerank 之前的候选池大小，必须 >= 最终 top_k。
+
+        先高召回再精排：召回阶段宁可多取一些候选，交给 CrossEncoder 重新打分，
+        最后只返回 top_k，兼顾召回率与排序质量。
+        """
         if not isinstance(base_retriever, AsyncRetriever):
             raise TypeError("base_retriever must implement AsyncRetriever")
         if not isinstance(reranker, Reranker):
@@ -60,11 +65,16 @@ class RerankedRetriever:
         top_k: int = 10,
         metadata_filter: Mapping[str, Any] | None = None,
     ) -> Sequence[ChunkHit]:
+        """召回候选 → rerank 重排 → 截断 top_k；rerank 失败时退回原排序。
+
+        返回的 rank 一定从 1 连续编号，上层不需要关心 reranker 是否重排过。
+        """
         validate_query(query)
         validate_top_k(top_k)
         if metadata_filter is not None and not isinstance(metadata_filter, Mapping):
             raise TypeError("metadata_filter must be a mapping")
 
+        # 候选池不能小于最终 top_k，否则重排无从选择。
         candidate_k = max(self._recall_top_k, top_k)
         candidates = await self._base_retriever.search(
             query,
@@ -75,6 +85,7 @@ class RerankedRetriever:
         if not normalized_candidates:
             return ()
 
+        # CrossEncoder 是同步的 CPU/GPU 计算，放进线程池，避免阻塞事件循环。
         try:
             reranked = await asyncio.to_thread(
                 self._reranker.rerank,
@@ -82,6 +93,8 @@ class RerankedRetriever:
                 normalized_candidates,
                 top_k=top_k,
             )
+        # 重排只是“加分项”：模型加载或推理失败时保留原检索顺序，不能因此
+        # 让整个问答不可用；异常只记录日志，不向上抛。
         except Exception:
             logger.exception(
                 "rerank failed; falling back to original retrieval order",

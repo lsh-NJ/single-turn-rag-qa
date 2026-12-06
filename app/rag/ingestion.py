@@ -71,6 +71,11 @@ def _next_version(previous_versions: Sequence[Document]) -> int:
 
 
 def _with_version(document: Document, version: int) -> Document:
+    """复制文档并写入版本元数据，生成版本内唯一的 id。
+
+    base_document_id 保留原始 id，versioned id 用于数据库唯一约束；
+    这样同一 source 内容变化时可以并存多个版本，而不是覆盖旧版本。
+    """
     metadata = dict(document.metadata)
     metadata["version"] = version
     metadata["base_document_id"] = document.id
@@ -120,7 +125,12 @@ async def ingest_document_async(
     store: AsyncDocumentStore,
     document: Document,
 ) -> IngestionResult:
-    """异步导入单篇文档；数据库唯一约束兜底并发写入。"""
+    """异步导入单篇文档；数据库唯一约束兜底并发写入。
+
+    先查内容哈希（重复内容直接 SKIPPED），再按 source 计算下一个版本号。
+    两个并发 worker 可能同时算出同一个版本，数据库唯一约束会拒绝其中一个；
+    这里捕获冲突后重查重算，最多重试 _INGESTION_RETRY_ATTEMPTS 次。
+    """
     if not isinstance(document, Document):
         raise TypeError("document must be a Document")
 
@@ -145,7 +155,8 @@ async def ingest_document_async(
         try:
             await store.save(versioned_document)
         except DuplicateContentError:
-            # 并发写入同一内容：重新查询后返回 SKIPPED。
+            # 并发写入同一内容：下一轮循环会通过 content_hash 查到已有文档，
+            # 返回 SKIPPED，因此这里只 continue。
             continue
         except VersionConflictError:
             # 并发写入同 source 的不同内容：重新计算版本号。

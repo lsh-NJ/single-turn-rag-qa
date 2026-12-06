@@ -45,6 +45,7 @@ def _escape_evidence_delimiters(text: str) -> str:
 
 
 def _render_evidence(label: str, hit: ChunkHit) -> str:
+    """把一条命中渲染成 LLM 可读的证据块，并保留来源用于引用展示。"""
     return (
         f"[{label}] 来源: {hit.chunk.source}\n"
         f"内容:\n{_escape_evidence_delimiters(hit.chunk.content)}"
@@ -68,7 +69,12 @@ class RagContextBuilder:
         question: str,
         hits: Sequence[ChunkHit],
     ) -> RagContext:
-        """构造上下文；超出预算时按 rank 从低到高整块丢弃 chunk。"""
+        """构造上下文；超出预算时按 rank 从低到高整块丢弃 chunk。
+
+        返回的 citations 只覆盖“真正放进 prompt”的 chunk，编号从 1 连续；
+        retrieved_chunk_ids 则记录本次检索到的全部 chunk id，用于审计/排查
+        “明明检索到了但被预算裁掉”的情况。
+        """
         validate_query(question)
         normalized_hits = self._normalize_hits(hits)
 
@@ -113,6 +119,7 @@ class RagContextBuilder:
 
     @staticmethod
     def _normalize_hits(hits: Sequence[ChunkHit]) -> tuple[ChunkHit, ...]:
+        """按 chunk id 去重，保留首次出现（也就是更高 rank 的那一条）。"""
         if isinstance(hits, (str, bytes)) or not isinstance(hits, Sequence):
             raise TypeError("hits must be a sequence of ChunkHit values")
 
@@ -132,6 +139,11 @@ class RagContextBuilder:
         question: str,
         hits: Sequence[ChunkHit],
     ) -> tuple[LLMMessage, ...]:
+        """拼出最终两条 message：固定 system prompt + 带证据块的 user 内容。
+
+        没有任何证据时写“（无）”，让模型明确看到空上下文，而不是误以为
+        资料被省略；编号与 citations 的 label 一一对应。
+        """
         evidence_lines = [
             _render_evidence(label=str(index), hit=hit)
             for index, hit in enumerate(hits, start=1)
@@ -148,6 +160,7 @@ class RagContextBuilder:
 
     @staticmethod
     def _to_citation(label: str, hit: ChunkHit) -> RagCitation:
+        """把内部 ChunkHit 转成对外可展示的引用（含原文位置与检索分数）。"""
         return RagCitation(
             label=label,
             chunk_id=hit.chunk.id,

@@ -23,6 +23,7 @@ async def login(
     form_data: OAuth2PasswordRequestForm = Depends(),
     session: AsyncSession = Depends(get_db),
 ):
+    """用户名密码登录，成功后返回 Bearer JWT。"""
     try:
         user : User = await auth_service.login(
             session=session,
@@ -48,6 +49,7 @@ async def register(
     register_request: RegisterRequest,
     session: AsyncSession = Depends(get_db),
 ):
+    """注册普通用户，并回传不含密码的 UserOut。"""
     try:
         user: User = await auth_service.register(
             session=session,

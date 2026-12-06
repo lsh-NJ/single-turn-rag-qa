@@ -23,6 +23,11 @@ from app.rag.retrieval import (
 
 
 def _vector_from_sequence(values: object, name: str = "vector") -> list[float]:
+    """把“数字序列”转成 list[float]，并在边界处拒绝脏数据。
+
+    拒绝 str/bytes（它们也是 Sequence，但会按字符迭代）、空序列、
+    bool（bool 是 int 子类）、非数字以及 NaN/Inf，避免脏分数进入排序。
+    """
     if isinstance(values, (str, bytes)) or not isinstance(values, Sequence):
         raise TypeError(f"{name} must be a non-empty sequence of numbers")
     if len(values) == 0:
@@ -57,6 +62,7 @@ def validate_embedding(
 
 
 def _unit_vector(values: Sequence[float]) -> list[float]:
+    """把向量缩放到单位长度；余弦相似度只关心方向，不关心模长。"""
     vector = _vector_from_sequence(values)
     norm = math.sqrt(math.fsum(value * value for value in vector))
     if norm == 0.0:
@@ -68,7 +74,11 @@ def cosine_similarity(
     vector_a: Sequence[float],
     vector_b: Sequence[float],
 ) -> float:
-    """计算两个非零向量的余弦相似度，范围通常为 [-1, 1]。"""
+    """返回两个向量夹角的余弦值，范围 [-1, 1]，越大越相似。
+
+    实现上先各自归一化再点乘，避免“点积除以模长”时的数值放大；
+    维度不一致或零向量直接报错，不返回一个可疑的 0 分。
+    """
     a = _vector_from_sequence(vector_a, "vector_a")
     b = _vector_from_sequence(vector_b, "vector_b")
     if len(a) != len(b):
@@ -112,6 +122,10 @@ class InMemoryDenseRetriever:
         chunks: Sequence[Chunk],
         embedder: Callable[[str], Sequence[float]],
     ) -> None:
+        """建索引时一次性编码并归一化所有 chunk。
+
+        查询阶段只需要编码 query 一次；同维度向量可以直接点乘得到余弦相似度。
+        """
         if not callable(embedder):
             raise TypeError("embedder must be callable")
 
@@ -140,7 +154,11 @@ class InMemoryDenseRetriever:
         top_k: int = 10,
         metadata_filter: Mapping[str, Any] | None = None,
     ) -> Sequence[ChunkHit]:
-        """按余弦相似度返回 top-k ChunkHit。"""
+        """按余弦相似度返回 top-k ChunkHit。
+
+        流程：校验入参 → 编码 query → 对通过 metadata 过滤的 chunk 打分
+        → 按分数降序、chunk_id 升序稳定排序 → 截断 top_k 并重排 rank。
+        """
         validate_query(query)
         validate_top_k(top_k)
         if metadata_filter is not None and not isinstance(metadata_filter, Mapping):
@@ -153,6 +171,8 @@ class InMemoryDenseRetriever:
         if len(query_vector) != self._dimension:
             raise ValueError("query embedding dimension does not match index")
 
+        # 先过滤 metadata，再计算相似度；这样被过滤掉的 chunk 不产生打分成本。
+        # 排序时用 chunk_id 作为并列分数的第二关键字，保证结果可复现。
         scores: dict[int, float] = {}
         for index, chunk in enumerate(self._chunks):
             if not matches_metadata(chunk, metadata_filter):

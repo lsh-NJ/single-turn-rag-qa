@@ -42,6 +42,7 @@ def tokenize(text: str) -> list[str]:
 
 
 def _validate_float_param(value: object, name: str, *, minimum: float) -> float:
+    """校验 BM25 参数：必须是有限数值且不低于下限。"""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise TypeError(f"{name} must be a number")
     result = float(value)
@@ -67,6 +68,11 @@ class InMemoryBM25Retriever:
         k1: float = 1.5,
         b: float = 0.75,
     ) -> None:
+        """在构造阶段一次性建立倒排索引。
+
+        会为每个 chunk 保存：词频表、文档长度；为每个词保存 postings（命中的
+        chunk 下标）和全局平均文档长度 avgdl。查询阶段不再切词建表。
+        """
         self._chunks = list(chunks)
         if any(not isinstance(chunk, Chunk) for chunk in self._chunks):
             raise TypeError("chunks must contain Chunk values")
@@ -102,7 +108,12 @@ class InMemoryBM25Retriever:
         top_k: int = 10,
         metadata_filter: Mapping[str, Any] | None = None,
     ) -> Sequence[ChunkHit]:
-        """按 BM25 打分返回 top-k ChunkHit。"""
+        """按 BM25 打分返回 top-k ChunkHit。
+
+        只遍历 query 中真实出现过的词，不扫描全部文档；每个词的 IDF 乘以
+        该文档的 TF 饱和项，再把多个词的分数累加。metadata 过滤发生在
+        打分前，被过滤的文档不会进入候选。
+        """
         validate_query(query)
         validate_top_k(top_k)
         if metadata_filter is not None and not isinstance(metadata_filter, Mapping):
@@ -124,6 +135,7 @@ class InMemoryBM25Retriever:
                 continue
 
             doc_frequency = len(posting)
+            # IDF：词越罕见分越高；加 1 保证结果非负，避免常见词反向拉低总分。
             idf = math.log(
                 1.0
                 + (doc_count - doc_frequency + 0.5) / (doc_frequency + 0.5)
@@ -135,6 +147,8 @@ class InMemoryBM25Retriever:
 
                 term_frequency = self._term_frequencies[index].get(term, 0)
                 doc_length = self._doc_lengths[index]
+                # TF 饱和项：词频无限增长时分母同比变大，分数趋近上限；
+                # b 越大，长文档被惩罚得越多（长度归一化）。
                 denominator = term_frequency + self._k1 * (
                     1.0
                     - self._b
@@ -145,6 +159,7 @@ class InMemoryBM25Retriever:
                 )
                 scores[index] = scores.get(index, 0.0) + score
 
+        # 分数降序；同分时按 chunk_id 升序，保证多次查询结果稳定可复现。
         ranked = sorted(
             scores.items(),
             key=lambda item: (-item[1], self._chunks[item[0]].id),

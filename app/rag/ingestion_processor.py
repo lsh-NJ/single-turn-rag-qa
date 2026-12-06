@@ -47,6 +47,11 @@ class PostgresIngestionProcessor:
         chunk_size: int = 500,
         overlap: int = 50,
     ) -> None:
+        """配置存储、embedder 与切分窗口。
+
+        chunk_size 是字符数；overlap 是相邻 chunk 的重叠字符数，必须小于
+        chunk_size，用于避免答案恰好被切在边界上而检索不到。
+        """
         if not isinstance(chunk_size, int) or chunk_size <= 0:
             raise ValueError("chunk_size must be a positive integer")
         if not isinstance(overlap, int) or overlap < 0:
@@ -59,6 +64,11 @@ class PostgresIngestionProcessor:
         self._overlap = overlap
 
     async def process(self, session: AsyncSession, job: IngestionJob) -> str:
+        """把一份任务处理成“文档 + chunks”，返回文档 id。
+
+        分成两次提交：先落文档，再落 chunks。第二阶段失败时，重试会先按
+        内容哈希命中已存在的文档（幂等），再补写缺失的 chunks。
+        """
         document = await self._parse_document(job)
 
         ingestion_result = await ingest_document_async(
@@ -68,6 +78,7 @@ class PostgresIngestionProcessor:
         # 文档先提交，chunk 再写；即使第二阶段失败，重试也能通过幂等写入恢复。
         await session.commit()
 
+        # 切分发生在文档入库之后：这样 chunk 能引用持久化后的 document_id。
         chunks = chunk_document(
             ingestion_result.document,
             chunk_size=self._chunk_size,
@@ -85,6 +96,11 @@ class PostgresIngestionProcessor:
         return ingestion_result.document.id
 
     async def _parse_document(self, job: IngestionJob) -> Document:
+        """读取上传文件并按后缀解析成 Document。
+
+        所有“文件不存在/编码错误/格式不支持/解析失败”都统一转成
+        RagIngestionProcessingError，由 worker 按 attempts 决定重试或失败终态。
+        """
         try:
             raw = await self._storage.read(job.storage_key)
         except UploadStorageError as exc:

@@ -34,6 +34,7 @@ from app.rag.upload_storage import FileStorage, LocalFileStorage
 
 
 def _read_non_negative_int(name: str, *, positive: bool = False) -> int:
+    """读取整数环境变量；缺失、非法或越界都转成配置错误。"""
     raw_value = os.environ.get(name)
     if raw_value is None:
         raise LLMConfigurationError(f"缺少 LLM 配置环境变量: {name}")
@@ -56,6 +57,13 @@ def create_app(
     rag_reranker: Reranker | None = None,
     rag_reranker_configured: bool = False,
 ) -> FastAPI:
+    """创建 FastAPI 应用，并在 lifespan 中完成运行期依赖装配。
+
+    所有 '*' 参数都是给测试注入替身用的：生产环境不传，lifespan 会从环境
+    变量读取配置并创建真实 DeepSeek provider、embedder、reranker 与检索器。
+    显式传入 provider 时，必须同时提供 context builder，避免测试悄悄走到
+    真实模型或真实 tokenizer。
+    """
     if not isinstance(rag_reranker_configured, bool):
         raise TypeError("rag_reranker_configured must be a boolean")
     configure_logging()
@@ -68,6 +76,7 @@ def create_app(
             DeepSeekConfig.from_env() if llm_provider is None else None
         )
 
+        # 上下文构造器依赖模型 tokenizer 与预算；测试可注入轻量替身跳过加载。
         runtime_context_builder = rag_context_builder
         if runtime_context_builder is None:
             if provider_config is None:
@@ -108,6 +117,7 @@ def create_app(
             else 0
         )
 
+        # 启动即探测数据库；连不上就快速失败，而不是等第一个请求才报错。
         async with engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
 
@@ -127,6 +137,7 @@ def create_app(
                         client,
                         provider_config,
                     )
+                # 这些对象都是请求级处理器共享的无状态/懒加载依赖，放在 app.state。
                 app.state.rag_context_builder = runtime_context_builder
                 app.state.rag_retriever_factory = runtime_retriever_factory
                 app.state.rag_embedder = runtime_embedder
